@@ -28,7 +28,7 @@ label{font-weight:600;font-size:.93rem}
 /* Entrée */
 #entree{position:relative;min-height:100vh;min-height:100dvh;background:var(--foret);color:#fff;overflow:hidden;display:flex;align-items:center}
 .cernes{display:block;overflow:visible}
-#cernes-entree{position:absolute;height:128vh;width:128vh;right:-24vh;top:-14vh}
+#cernes-entree{position:absolute;height:128vh;width:128vh;left:max(570px,44vw);top:-14vh}
 .cerne{fill:none;stroke:var(--okoume);stroke-width:2.2;opacity:.5}
 .branche{fill:none;stroke:var(--okoume);stroke-width:1.1;opacity:.45}
 .point{fill:var(--okoume)}
@@ -154,7 +154,7 @@ dialog .actions{justify-content:flex-end}
   .etapes~form .ligne-code{flex-wrap:wrap}
   .etapes~form .ligne-code button{min-height:50px}
   #entree{align-items:flex-end}
-  #cernes-entree{width:150vw;height:150vw;right:-52vw;top:-48vw}
+  #cernes-entree{width:150vw;height:150vw;left:auto;right:-52vw;top:-48vw}
   .entree-texte{padding:62vw 0 2rem}
   .intro{font-size:1.03rem;margin:1rem 0 1.5rem}
   header{flex-wrap:wrap;padding:.5rem 1rem 0;gap:0 1rem}
