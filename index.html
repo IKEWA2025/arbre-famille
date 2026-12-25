@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://api.github.com; base-uri 'none'; form-action 'none'">
+<title>L'arbre de la famille</title>
+<link rel="icon" href="icone.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<section id="entree">
+  <svg id="cernes-entree" class="cernes" aria-hidden="true"></svg>
+  <div class="entree-texte">
+    <p class="marque">Clan Agwénkowa</p>
+    <h1>Treize générations sous le même arbre</h1>
+    <p class="intro">Chaque cerne est une génération, chaque point une personne. Au centre, notre premier ancêtre connu, né vers 1654.</p>
+    <form id="connexion">
+      <label for="code">Votre code famille</label>
+      <div class="ligne-code">
+        <input id="code" name="code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX" required>
+        <button class="principal">Entrer</button>
+      </div>
+      <p id="erreur-code" role="alert"></p>
+      <p class="aide">Pas de code ? Demandez-le à la personne de la famille qui gère le site.</p>
+    </form>
+  </div>
+</section>
+<div id="site" hidden>
+  <header>
+    <a class="nom-site" href="#accueil">L'arbre de la famille</a>
+    <nav id="menu" aria-label="Menu principal"></nav>
+    <button id="sortir" class="discret">Se déconnecter</button>
+  </header>
+  <main id="page" tabindex="-1"></main>
+</div>
+<aside id="fiche" aria-label="Fiche de la personne" hidden></aside>
+<dialog id="boite"></dialog>
+<div id="message" role="status"></div>
+<noscript>Ce site a besoin de JavaScript pour déchiffrer l'arbre.</noscript>
+<script type="module" src="app.js"></script>
+</body>
+</html>
