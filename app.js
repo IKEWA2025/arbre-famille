@@ -1,5 +1,4 @@
 import * as Coffre from "./coffre.js";
-import { FORME } from "./forme.js";
 
 // ---------- Outils ----------
 const $ = s => document.querySelector(s);
@@ -51,6 +50,8 @@ async function charger(jeton) {
 
 const E = { session: null, jeton: null, d: null, par: new Map(), enfants: new Map() };
 const moi = () => E.d.acces[E.session.id] || { nom: "", role: "lecture" };
+/** Nom affiché et noté dans l'historique : avec un code partagé, chacun donne son prénom. */
+const quiSuisJe = () => (moi().partage && memoire.lire("prenom")) || moi().nom;
 const peutModifier = () => moi().role !== "lecture";
 const estAdmin = () => moi().role === "admin";
 
@@ -95,7 +96,7 @@ const ERREURS = {
   LECTURE_SEULE: "Votre code permet seulement de regarder l'arbre.",
 };
 const expliquer = e => ERREURS[e.message] || (e.message.startsWith("!") ? e.message.slice(1) : "Le changement n'a pas pu être enregistré. Réessayez.");
-const noter = (d, quoi, p, avant, apres) => d.journal.unshift({ n: crypto.randomUUID(), quand: new Date().toISOString(), qui: moi().nom, quoi, id: p.id, nom: p.nom, avant, apres });
+const noter = (d, quoi, p, avant, apres) => d.journal.unshift({ n: crypto.randomUUID(), quand: new Date().toISOString(), qui: quiSuisJe(), quoi, id: p.id, nom: p.nom, avant, apres });
 
 // ---------- Cernes : un anneau par génération, un point par personne ----------
 const onde = a => 1 + .03 * Math.sin(2 * a + 1) + .018 * Math.sin(3 * a + .4) + .01 * Math.sin(5 * a);
@@ -179,7 +180,7 @@ function pageAccueil() {
   const qui = moi();
   return [
     h("section", { class: "accueil" }, h("div", { class: "accueil-grille" },
-      h("div", {}, h("h1", {}, qui.role === "lecture" ? "Bienvenue dans la famille" : `Bonjour ${qui.nom}`),
+      h("div", {}, h("h1", {}, qui.role === "lecture" ? "Mbolo, bienvenue dans la famille" : `Mbolo ${quiSuisJe()}`),
         h("p", { class: "intro" }, `L'arbre réunit ${E.d.personnes.length} personnes. Cherchez un parent, ou retrouvez votre place.`),
         h("div", { class: "recherche" }, h("label", { for: "chercher" }, "Chercher une personne"), champ, res),
         h("div", { class: "actions" }, pref && h("button", { onclick: () => montrer(pref) }, "Voir ma lignée"), h("button", { onclick: () => { vue.choisie = null; vue.arbre = null; location.hash = "arbre"; } }, "Explorer l'arbre"))),
@@ -487,7 +488,7 @@ function blocCodes() {
   const b = h("button", { class: "principal" }, "Créer le code");
   return h("section", { class: "bloc" }, h("h2", {}, "Les codes"), h("p", { class: "gris" }, "Donnez un code à chaque personne qui peut modifier : l'historique montrera qui a changé quoi."),
     h("ul", { class: "lignes" }, Object.entries(E.d.acces).map(([id, a]) => h("li", {}, h("div", {}, h("h3", {}, a.nom + (id === E.session.id ? " (vous)" : "")), h("p", { class: "gris" }, ROLES[a.role])),
-      h("button", { onclick: () => changerCode(id, a) }, "Nouveau code"), id !== E.session.id && h("button", { class: "danger", onclick: () => retirer(id, a) }, "Retirer")))),
+      (id === E.session.id || !a.principal) && h("button", { onclick: () => changerCode(id, a) }, "Nouveau code"), id !== E.session.id && !a.principal && h("button", { class: "danger", onclick: () => retirer(id, a) }, "Retirer")))),
     h("form", { onsubmit: async e => {
       e.preventDefault(); const code = Coffre.nouveauCode(), n = nom.value.trim(), r = role.value; if (!n) return;
       if (await agir(b, async (d, c) => { d.acces[await Coffre.ajouterAcces(c, code, {})] = { nom: n, role: r }; }, "Code créé.")) montrerCode(n, code);
@@ -524,7 +525,14 @@ async function entrer(code) {
   if (secrets.t) try { ({ secrets, donnees } = await Coffre.lire((await charger(secrets.t)).coffre, session)); } catch (e) { if (e.message === "ACCES_RETIRE") return false; }
   Object.assign(E, { session, jeton: secrets.t || null, d: donnees }); indexer();
   memoire.ecrire("code", code, sessionStorage);
-  $("#entree").hidden = true; $("#site").hidden = false; afficher(); return true;
+  $("#entree").hidden = true; $("#site").hidden = false; afficher(); if (moi().partage && !memoire.lire("prenom")) demanderPrenom(); return true;
+}
+function demanderPrenom() {
+  const c = h("input", { id: "prenom", required: true, maxlength: 40, autocomplete: "given-name" });
+  boite(h("h2", {}, "Qui êtes-vous ?"), h("p", {}, "La famille verra votre prénom à côté de vos changements."),
+    h("form", { class: "prenom", onsubmit: e => { e.preventDefault(); if (!c.value.trim()) return; memoire.ecrire("prenom", c.value.trim()); fermerBoite(); afficher(); } },
+      h("label", { for: "prenom" }, "Votre prénom"), c, h("button", { class: "principal" }, "Continuer")));
+  c.focus();
 }
 $("#connexion").addEventListener("submit", async e => {
   e.preventDefault(); const b = $("#connexion button"), err = $("#erreur-code"); err.textContent = ""; b.disabled = true; b.textContent = "Un instant…";
@@ -532,10 +540,9 @@ $("#connexion").addEventListener("submit", async e => {
   catch { err.textContent = "L'arbre n'a pas pu être chargé. Vérifiez votre connexion, puis réessayez."; }
   finally { b.disabled = false; b.textContent = "Entrer"; }
 });
-$("#sortir").addEventListener("click", () => { memoire.ecrire("code", null, sessionStorage); location.hash = ""; location.reload(); });
+$("#sortir").addEventListener("click", () => { memoire.ecrire("prenom", null); memoire.ecrire("code", null, sessionStorage); location.hash = ""; location.reload(); });
 addEventListener("hashchange", () => { if (innerWidth < 820) fermerFiche(); afficher(); scrollTo(0, 0); });
 addEventListener("keydown", e => { if (e.key === "Escape" && !$("#boite").open) fermerFiche(); });
-cernes($("#cernes-entree"), FORME.map(([p, g]) => ({ p, g })));
 const garde = memoire.lire("code", sessionStorage);
 if (garde) entrer(garde).catch(() => {});
 document.fonts?.ready.then(() => { if (E.d && location.hash === "#arbre") afficher(); });
