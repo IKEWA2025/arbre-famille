@@ -54,7 +54,8 @@ const motSituation = p => situation(p) === "D" && p.sexe === "F" ? "Décédée" 
 const E = { session: null, jeton: null, d: null, par: new Map(), enfants: new Map() };
 const moi = () => (E.session && E.d.acces[E.session.id]) || { nom: "", role: "visiteur" };
 /** Nom affiché et noté dans l'historique : avec un code partagé, chacun donne son prénom. */
-const quiSuisJe = () => (moi().partage && memoire.lire("prenom")) || moi().nom;
+const quiSuisJe = () => (moi().partage && memoire.lire("prenom")) || (moi().role === "lecture" ? "" : moi().nom);
+const toutVoir = () => !!E.session;
 const peutModifier = () => ["modif", "admin"].includes(moi().role);
 const estAdmin = () => moi().role === "admin";
 
@@ -161,8 +162,8 @@ function afficher() {
   if (!PAGES[nom] || (PAGES[nom][2] && !PAGES[nom][2]())) nom = "accueil";
   $("#entree").hidden = nom !== "accueil";
   $("footer").hidden = nom === "arbre";
-  $("#sortir").hidden = !E.session;
-  $("#gerer").hidden = !!E.session;
+  $("#sortir").hidden = !peutModifier();
+  $("#gerer").hidden = peutModifier();
   $("#menu").replaceChildren(...Object.entries(PAGES).filter(([, p]) => !p[2] || p[2]()).map(([k, p]) => h("a", { href: "#" + k, "aria-current": k === nom && "page" }, p[0])));
   $("#page").replaceChildren(...[PAGES[nom][1]()].flat());
   if (nom === "arbre") vue.demarrer();
@@ -195,14 +196,80 @@ function pageAccueil() {
         h("p", { class: "intro" }, "Chaque cercle est une génération, chaque point une personne. Au centre, Eliré, né vers 1654."),
         h("ul", { class: "comptes" }, compte("V", "en vie"), compte("D", "décédés"), compte("?", "sans indication"), compte("P", "perdu de vue"))),
       h("div", {}, dessin, legende))),
-    h("div", { class: "contenu" }, avisActivation(), h("div", { class: E.session ? "deux" : "" },
-      h("section", {}, h("h2", {}, "Les branches de la famille"), h("ul", { class: "lignes" }, E.d.arbres.map(a => {
-        const l = tous.filter(p => p.arbre === a), v = l.filter(p => situation(p) === "V").length;
-        return h("li", {}, h("div", {}, h("h3", {}, a), h("p", { class: "gris" }, l.length ? `${pluriel(l.length, "personne")}, ${pluriel(Math.max(...l.map(p => p.generation)), "génération")}${v ? `, dont ${v} en vie` : ""}` : "Encore personne dans cette branche")),
-          l.length || peutModifier() ? h("button", { onclick: () => { vue.arbre = a; vue.choisie = null; location.hash = "arbre"; } }, "Ouvrir") : null);
-      }))),
-      E.session && h("section", {}, h("h2", {}, "Derniers changements"), listeJournal(E.d.journal.slice(0, 5), false)))),
+    h("div", { class: "contenu" }, avisActivation(),
+      h("section", { class: "bloc" }, h("h2", {}, "D'Eliré aux arrière-petits-enfants"), frise()),
+      h("div", { class: "deux bloc" },
+        h("section", {}, h("h2", {}, "Les branches de la famille"), h("ul", { class: "lignes" }, E.d.arbres.map(a => {
+          const l = tous.filter(p => p.arbre === a), v = l.filter(p => situation(p) === "V").length;
+          return h("li", {}, h("div", {}, h("h3", {}, a), h("p", { class: "gris" }, l.length ? `${pluriel(l.length, "personne")}, ${pluriel(Math.max(...l.map(p => p.generation)), "génération")}${v ? `, dont ${v} en vie` : ""}` : "Encore personne dans cette branche")),
+            l.length || peutModifier() ? h("button", { onclick: () => { vue.arbre = a; vue.choisie = null; location.hash = "arbre"; } }, "Ouvrir") : null);
+        }))),
+        blocParente()),
+      h("div", { class: "deux bloc" }, toutVoir() ? blocAnniversaires() : null, blocMemoire())),
+    h("section", { class: "peuple" }, h("div", {}, h("h2", { class: "grand" }, "Les Myènè, un peuple d'eau"),
+      h("p", {}, "Six peuples partagent la langue myènè : les Mpongwè, les Orungu, les Nkomi, les Galwa, les Adyumba et les Enenga. Pêcheurs, navigateurs et commerçants, ils vivent entre l'océan, l'Estuaire, les lagunes et l'Ogooué."),
+      h("p", {}, "Notre clan, Agwénkowa, est mpongwè, le peuple de l'Estuaire et de Libreville. Par ses mariages, la famille est aussi liée aux Enenga, aux Orungu, aux Nkomi et aux Galwa."))),
+    h("section", { class: "contenu admin-accueil", id: "administrateur" }, h("div", {}, h("h2", {}, "Espace administrateur"),
+      h("p", { class: "gris" }, peutModifier() ? "Vous pouvez modifier l'arbre : ouvrez une personne, puis « Modifier » ou « Ajouter un enfant »." : "Pour les membres de la famille qui corrigent un nom, ajoutent une naissance ou complètent une fiche. Il faut le code administrateur."),
+      E.session && E.d.journal.length > 0 && h("div", {}, h("h3", {}, "Derniers changements"), listeJournal(E.d.journal.slice(0, 5), false))),
+      peutModifier() ? h("div", { class: "actions" }, h("button", { class: "principal", onclick: () => { location.hash = "admin"; } }, "Ouvrir l'administration"), h("button", { onclick: () => formulaire(null, null) }, "Ajouter un ancêtre")) : h("button", { class: "principal", onclick: demanderCode }, "Entrer le code administrateur")),
   ];
+}
+
+/** La lignée la plus longue du clan, une étape par génération. */
+function frise() {
+  const pref = ligneePreferee(), clan = E.d.personnes.filter(p => p.arbre === E.d.arbres[0]);
+  const bout = pref && pref.arbre === E.d.arbres[0] ? pref : clan.filter(p => p.generation === Math.max(...clan.map(q => q.generation)))[0];
+  if (!bout) return null;
+  return h("ol", { class: "frise", tabindex: 0, "aria-label": "Une lignée, génération par génération" }, lignee(bout).map(p => h("li", { class: "s" + situation(p).replace("?", "N") }, lienP(p), h("span", { class: "gris" }, dates(p)))));
+}
+const MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
+const jourMois = d => { const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(d || ""); return m && { j: +m[1], m: +m[2], a: +m[3] }; };
+function blocAnniversaires() {
+  const auj = new Date(), an0 = auj.getFullYear();
+  const l = E.d.personnes.filter(p => situation(p) === "V" && jourMois(p.naissance)).map(p => {
+    const n = jourMois(p.naissance); let d = new Date(an0, n.m - 1, n.j);
+    if (d < new Date(an0, auj.getMonth(), auj.getDate())) d = new Date(an0 + 1, n.m - 1, n.j);
+    return { p, d, age: d.getFullYear() - n.a, n };
+  }).sort((a, b) => a.d - b.d).slice(0, 6);
+  return h("section", {}, h("h2", {}, "Prochains anniversaires"), h("ul", { class: "lignes" }, l.map(x => h("li", {}, h("div", {}, lienP(x.p), h("p", { class: "gris" }, `${x.n.j === 1 ? "1er" : x.n.j} ${MOIS[x.n.m - 1]}, ${x.age} ans`))))));
+}
+function blocMemoire() {
+  const cle = p => { const n = jourMois(p.deces); return n ? n.a * 400 + n.m * 32 + n.j : +an(p.deces) * 400; };
+  const l = E.d.personnes.filter(p => p.deces).sort((a, b) => cle(b) - cle(a));
+  return h("section", {}, h("h2", {}, "En mémoire"), h("ul", { class: "lignes" }, l.slice(0, 6).map(p => h("li", {}, h("div", {}, lienP(p), h("p", { class: "gris" }, [p.naissance, p.deces].filter(Boolean).join(" – ")))))),
+    h("div", { class: "actions" }, h("button", { onclick: () => { filtres.vie = "D"; location.hash = "liste"; } }, "Voir tous les défunts")));
+}
+const parente = { a: "", b: "" };
+function lienEntre(a, b) {
+  if (a === b) return "C'est la même personne.";
+  const la = lignee(a), lb = lignee(b), commun = la.filter(p => lb.includes(p)).at(-1);
+  if (!commun) return "Aucun ancêtre commun n'est connu dans l'arbre.";
+  const x = la.length - 1 - la.indexOf(commun), y = lb.length - 1 - lb.indexOf(commun);   // x : de a vers l'ancêtre, y : de b
+  const g = (m, f) => a.sexe === "F" ? f : a.sexe === "H" ? m : `${m} ou ${f}`;
+  const arr = n => "arrière-".repeat(n);
+  const de = n => /^[AEIOUYÀÂÉÈÊÎÔÛH]/i.test(n) ? `d'${n}` : `de ${n}`;
+  if (!x && y > 4) return `${a.nom} est l'ancêtre ${de(b.nom)}, ${y} générations plus tôt.`;
+  if (!y && x > 4) return `${a.nom} descend ${de(b.nom)}, ${x} générations plus tard.`;
+  let t;
+  if (x === 0) t = y === 1 ? g("père", "mère") : arr(y - 2) + g("grand-père", "grand-mère");
+  else if (y === 0) t = x === 1 ? g("fils", "fille") : arr(x - 2) + g("petit-fils", "petite-fille");
+  else if (x === 1 && y === 1) t = g("frère", "sœur");
+  else if (x === 1) t = y === 2 ? g("oncle", "tante") : arr(y - 3) + g("grand-oncle", "grand-tante");
+  else if (y === 1) t = x === 2 ? g("neveu", "nièce") : arr(x - 3) + g("petit-neveu", "petite-nièce");
+  else if (x === 2 && y === 2) t = g("cousin germain", "cousine germaine");
+  else t = g("cousin", "cousine");
+  return `${a.nom} : ${t} ${de(b.nom)}.${x && y ? ` Leur ancêtre commun est ${commun.nom}, à la génération ${commun.generation}.` : ""}`;
+}
+function blocParente() {
+  const rep = h("p", { class: "reponse", role: "status" }), tous = [...E.d.personnes].sort((a, b) => a.nom.localeCompare(b.nom, "fr"));
+  const choix = (k, titre) => {
+    const id = "par-" + k, c = h("select", { id, onchange: () => { parente[k] = c.value; calculer(); } }, h("option", { value: "" }, "Choisir…"), tous.map(p => h("option", { value: p.id, selected: p.id === parente[k] }, `${p.nom} (génération ${p.generation})`)));
+    return h("div", {}, h("label", { for: id }, titre), c);
+  };
+  const calculer = () => { const a = E.par.get(parente.a), b = E.par.get(parente.b); rep.textContent = a && b ? lienEntre(a, b) : "Choisissez deux personnes pour voir leur lien de parenté."; };
+  calculer();
+  return h("section", { id: "parente" }, h("h2", {}, "Quel lien entre nous ?"), h("div", { class: "parente" }, choix("a", "Première personne"), choix("b", "Deuxième personne")), rep);
 }
 
 const VERBES = { modif: "a modifié", ajout: "a ajouté", suppr: "a supprimé" };
@@ -366,16 +433,19 @@ function fermerFiche() { $("#fiche").hidden = true; ficheId = null; }
 function rafraichirFiche() {
   const p = E.par.get(ficheId), f = $("#fiche");
   if (!p) return fermerFiche();
-  const l = lignee(p), fils = enfants(p), conj = [p.conjoint, [p.conjNaissance, p.conjDeces].filter(Boolean).join(" – "), p.conjClan].filter(Boolean).join(", ");
-  const infos = [["Naissance", p.naissance || (p.mineur ? "mineur, date non affichée" : "")], ["Décès", p.deces || (situation(p) === "D" ? "date inconnue" : "")], ["Clan", p.clan], ["Ethnie", p.ethnie], ["Père", p.pere], ["Mère", p.mere + (p.clanMere ? ` (${p.clanMere})` : "")], ["Conjoint", conj], ["Code", p.code], ["Observations", p.observations]].filter(x => x[1]);
+  const l = lignee(p), fils = enfants(p), freres = parent(p) ? enfants(parent(p)).filter(q => q !== p) : [], conj = [p.conjoint, [p.conjNaissance, p.conjDeces].filter(Boolean).join(" – "), p.conjClan].filter(Boolean).join(", ");
+  const infos = [["Naissance", p.naissance || (p.mineur ? "mineur, date non affichée" : "")], ["Décès", p.deces || (situation(p) === "D" ? "date inconnue" : "")], ["Clan", p.clan], ["Ethnie", p.ethnie], ["Père", p.pere], ["Mère", p.mere + (p.clanMere ? ` (${p.clanMere})` : "")], ["Conjoint", conj], ["Code", [p.code, p.position].filter(Boolean).join(", position ")], ["Observations", p.observations]].filter(x => x[1]);
   f.replaceChildren(h("div", {}, h("button", { class: "discret fermer", onclick: fermerFiche }, "Fermer"), h("h2", {}, p.nom), h("p", {}, h("span", { class: "etiquette s" + situation(p).replace("?", "N") }, situation(p) === "?" ? "Situation non indiquée" : motSituation(p)), h("span", { class: "gris" }, ` Génération ${p.generation}`)),
     h("div", { class: "actions" }, h("button", { onclick: () => { if (innerWidth < 820) fermerFiche(); montrer(p); } }, "Voir dans l'arbre"),
+      h("button", { onclick: () => { parente.a = p.id; fermerFiche(); if (location.hash === "#accueil" || !location.hash) afficher(); else location.hash = "accueil"; setTimeout(() => $("#parente").scrollIntoView({ block: "center" }), 60); } }, "Quel lien avec…"),
       h("button", { onclick: () => { memoire.ecrire("moi", p.id); dire("C'est noté : l'accueil montrera votre lignée."); if (["", "#accueil"].includes(location.hash)) afficher(); } }, "C'est moi")),
     peutModifier() && h("div", { class: "actions" }, h("button", { class: "principal", onclick: () => formulaire(p) }, "Modifier"), h("button", { onclick: () => formulaire(null, p) }, "Ajouter un enfant"),
       h("button", { class: "danger", onclick: () => supprimer(p) }, "Supprimer")),
     h("dl", {}, infos.map(([t, v]) => [h("dt", {}, t), h("dd", {}, v)])),
+    !toutVoir() && situation(p) !== "D" && h("p", { class: "gris petit" }, "La date de naissance complète est visible avec le lien envoyé par la famille."),
     peutModifier() && p.aVerifier && h("div", { class: "note" }, h("p", {}, "À vérifier : " + p.aVerifier)),
     l.length > 1 && [h("h3", {}, "Sa lignée"), h("ol", {}, l.map(q => h("li", {}, q === p ? h("strong", {}, q.nom) : lienP(q))))],
+    freres.length > 0 && [h("h3", {}, "Frères et sœurs"), h("ul", {}, freres.map(q => h("li", {}, lienP(q))))],
     fils.length > 0 && [h("h3", {}, pluriel(fils.length, "enfant")), h("ul", {}, fils.map(q => h("li", {}, lienP(q))))]));
   f.hidden = false;
 }
@@ -448,7 +518,7 @@ function supprimer(p) {
 
 // ---------- Liste et vérifications ----------
 const filtres = { vie: "", texte: "", branche: "", generation: "" };
-const PARENTE = { 9: "les grands-parents", 10: "les parents", 11: "les frères, sœurs et cousins", 12: "les enfants", 13: "les petits-enfants" };
+const PARENTE = { 1: "l'ancêtre", 8: "les arrière-grands-parents", 9: "les grands-parents", 10: "les parents", 11: "les frères, sœurs et cousins", 12: "les enfants", 13: "les petits-enfants" };
 function pageListe() {
   const corps = h("div"), compte = h("p", { role: "status" });
   const champ = (cle, c) => { c.value = filtres[cle]; c.addEventListener("input", () => { filtres[cle] = c.value; remplir(); }); return c; };
@@ -491,7 +561,7 @@ function pageVerifier() {
 }
 
 // ---------- Administration ----------
-const ROLES = { lecture: "Peut voir aussi les dates complètes", modif: "Peut regarder et modifier", admin: "Peut tout faire, y compris gérer les codes" };
+const ROLES = { lecture: "Lien de la famille : voit toutes les informations, sans rien modifier", modif: "Peut regarder et modifier", admin: "Peut tout faire, y compris gérer les codes" };
 function pageAdmin() {
   return h("div", { class: "contenu" }, h("div", { class: "tete" }, h("div", {}, h("h1", {}, "Administration"), h("p", {}, estAdmin() ? "Les codes de la famille, l'enregistrement et l'historique." : "L'historique des changements."))),
     estAdmin() && !E.jeton && blocCle(), estAdmin() && blocCodes(),
@@ -520,11 +590,11 @@ function blocCodes() {
       (id === E.session.id || !a.principal) && h("button", { onclick: () => changerCode(id, a) }, "Nouveau code"), id !== E.session.id && !a.principal && h("button", { class: "danger", onclick: () => retirer(id, a) }, "Retirer")))),
     h("form", { onsubmit: async e => {
       e.preventDefault(); const code = Coffre.nouveauCode(), n = nom.value.trim(), r = role.value; if (!n) return;
-      if (await agir(b, async (d, c) => { d.acces[await Coffre.ajouterAcces(c, code, {})] = { nom: n, role: r }; }, "Code créé.")) montrerCode(n, code);
+      if (await agir(b, async (d, c) => { d.acces[await Coffre.ajouterAcces(c, code, {})] = { nom: n, role: r }; }, "Code créé.")) montrerCode(n, code, r);
     } }, h("div", { class: "formulaire" }, h("div", {}, h("label", { for: "n-nom" }, "Pour qui ?"), nom), h("div", {}, h("label", { for: "n-role" }, "Que peut faire cette personne ?"), role)), b));
 }
-function montrerCode(nom, code) {
-  const texte = `Voici ton accès pour gérer l'arbre de la famille : ${location.origin}${location.pathname}#admin\nTon code : ${code}\nNe le partage pas en dehors de la famille.`;
+function montrerCode(nom, code, role) {
+  const texte = role === "lecture" ? `L'arbre de notre famille : ${location.origin}${location.pathname}#famille=${code}\nGarde ce lien dans la famille.` : `Voici ton accès pour gérer l'arbre de la famille : ${location.origin}${location.pathname}#admin\nTon code : ${code}\nNe le partage pas en dehors de la famille.`;
   boite(h("h2", {}, `Le code de ${nom}`), h("p", { class: "code-neuf" }, code), h("p", {}, "Notez-le ou envoyez-le maintenant. Le site ne pourra plus le montrer ensuite."),
     h("div", { class: "actions" }, h("button", { onclick: async () => { try { await navigator.clipboard.writeText(texte); dire("Message copié, collez-le dans WhatsApp."); } catch { dire("Copie impossible : sélectionnez le code à la main."); } } }, "Copier le message à envoyer"), h("button", { class: "principal", onclick: fermerBoite }, "C'est noté")));
 }
@@ -536,7 +606,7 @@ function changerCode(id, a) {
       if (id === E.session.id) session = await Coffre.identifier(c, code);
     }, "Nouveau code créé.")) {
       if (session) { E.session = session; memoire.ecrire("code", code, sessionStorage); afficher(); }
-      montrerCode(a.nom, code);
+      montrerCode(a.nom, code, a.role);
     }
   } }, "Créer un nouveau code")));
 }
@@ -557,13 +627,13 @@ async function entrer(code) {
   let { secrets, donnees } = await Coffre.lire(coffre, session);
   if (secrets.t) try { ({ secrets, donnees } = await Coffre.lire((await charger(secrets.t)).coffre, session)); } catch (e) { if (e.message === "ACCES_RETIRE") return false; }
   Object.assign(E, { session, jeton: secrets.t || null, d: donnees }); indexer();
-  memoire.ecrire("code", code, sessionStorage);
+  if (peutModifier()) memoire.ecrire("code", code, sessionStorage); else memoire.ecrire("famille", code);
   afficher(); if (moi().partage && !memoire.lire("prenom")) demanderPrenom(); return true;
 }
 function demanderCode() {
   const c = h("input", { id: "code", autocomplete: "off", autocapitalize: "characters", spellcheck: "false", placeholder: "XXXX-XXXX-XXXX", required: true });
   const err = h("p", { id: "erreur-code", class: "erreur", role: "alert" }), b = h("button", { class: "principal" }, "Entrer");
-  boite(h("h2", {}, "Gérer l'arbre"), h("p", {}, "Réservé aux membres de la famille qui corrigent et complètent l'arbre."),
+  boite(h("h2", {}, "Espace administrateur"), h("p", {}, "Réservé aux membres de la famille qui corrigent et complètent l'arbre."),
     h("form", { id: "connexion", class: "prenom", onsubmit: async e => {
       e.preventDefault(); err.textContent = ""; b.disabled = true; b.textContent = "Un instant…";
       try { if (await entrer(c.value)) { if (!$("#prenom")) fermerBoite(); } else err.textContent = "Ce code n'est pas le bon. Vérifiez chaque caractère."; }
@@ -583,7 +653,9 @@ $("#gerer").addEventListener("click", demanderCode);
 $("#sortir").addEventListener("click", () => { memoire.ecrire("prenom", null); memoire.ecrire("code", null, sessionStorage); location.hash = ""; location.reload(); });
 addEventListener("hashchange", () => { if (innerWidth < 820) fermerFiche(); afficher(); scrollTo(0, 0); });
 addEventListener("keydown", e => { if (e.key === "Escape" && !$("#boite").open) fermerFiche(); });
-const garde = memoire.lire("code", sessionStorage), versAdmin = location.hash === "#admin";
-(garde ? entrer(garde).then(ok => ok || visiter()) : visiter()).then(() => { if (versAdmin && !E.session) demanderCode(); })
+const lienFamille = /^#famille=([\w-]+)$/.exec(location.hash);
+if (lienFamille) history.replaceState(null, "", location.pathname);
+const garde = memoire.lire("code", sessionStorage) || lienFamille?.[1] || memoire.lire("famille"), versAdmin = location.hash === "#admin";
+(garde ? entrer(garde).then(ok => ok || (memoire.ecrire("famille", null), visiter())) : visiter()).then(() => { if (versAdmin && !peutModifier()) demanderCode(); })
   .catch(() => $("#page").replaceChildren(h("div", { class: "vide" }, h("h2", {}, "L'arbre n'a pas pu être chargé"), h("p", {}, "Vérifiez votre connexion Internet, puis rechargez la page."))));
 document.fonts?.ready.then(() => { if (E.d && location.hash === "#arbre") afficher(); });
