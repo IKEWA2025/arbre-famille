@@ -1,4 +1,4 @@
-import * as Coffre from "./coffre.js?v=5";
+import * as Coffre from "./coffre.js?v=6";
 
 // ---------- Outils ----------
 const $ = s => document.querySelector(s);
@@ -69,6 +69,11 @@ const parent = p => E.par.get(p.parent);
 const lignee = p => { const l = []; for (let q = p; q && !l.includes(q); q = parent(q)) l.unshift(q); return l; };
 const descendDe = (p, a) => lignee(p).includes(a);
 
+const envoyer = (coffre, sha, jeton) => demander(API, {
+  method: "PUT", headers: { Authorization: `Bearer ${jeton}`, Accept: "application/vnd.github+json" },
+  body: JSON.stringify({ message: "Mise à jour de l'arbre", sha, content: Coffre.b64(new TextEncoder().encode(JSON.stringify(coffre))) }),
+});
+
 /** Applique un changement à la dernière version en ligne, puis l'enregistre. */
 async function enregistrer(changement, jeton = E.jeton) {
   if (!peutModifier()) throw new Error("LECTURE_SEULE");
@@ -79,10 +84,7 @@ async function enregistrer(changement, jeton = E.jeton) {
     await changement(donnees, coffre);
     donnees.journal = donnees.journal.slice(0, 300);
     await Coffre.ecrire(coffre, donnees, jeton);
-    const r = await demander(API, {
-      method: "PUT", headers: { Authorization: `Bearer ${jeton}`, Accept: "application/vnd.github+json" },
-      body: JSON.stringify({ message: "Mise à jour de l'arbre", sha, content: Coffre.b64(new TextEncoder().encode(JSON.stringify(coffre))) }),
-    });
+    const r = await envoyer(coffre, sha, jeton);
     if (r.ok) { E.d = donnees; E.jeton = jeton; indexer(); return; }
     if (r.status !== 409) throw new Error(r.status === 401 ? "JETON_REFUSE" : "GITHUB_" + r.status);
     await new Promise(f => setTimeout(f, 400 + 600 * essai));   // quelqu'un d'autre vient d'enregistrer
@@ -187,7 +189,7 @@ function pageAccueil() {
   } });
   const explorer = () => { vue.choisie = null; vue.arbre = null; location.hash = "arbre"; };
   $("#recherche").replaceChildren(h("h2", {}, quiSuisJe() ? `Mbolo ${quiSuisJe()}` : "Mbolo, bienvenue"), h("label", { for: "chercher" }, "Chercher une personne"), h("div", { class: "recherche" }, champ, res),
-    h("button", { class: "principal", onclick: explorer }, "Voir tout l'arbre"), ...(pref ? [h("button", { onclick: () => montrer(pref) }, "Voir ma lignée")] : []));
+    h("button", { class: "principal", onclick: explorer }, "Voir tout l'arbre"), ...(peutModifier() ? [h("button", { onclick: () => formulaire(null, null) }, "Ajouter une personne")] : []), ...(pref ? [h("button", { onclick: () => montrer(pref) }, "Voir ma lignée")] : []));
   const tous = E.d.personnes, nb = k => tous.filter(p => situation(p) === k).length;
   const compte = (k, mot) => nb(k) > 0 && h("li", {}, h("button", { class: "texte", onclick: () => { filtres.vie = k; location.hash = "liste"; } }, h("i", { class: "pastille s" + (k === "?" ? "N" : k) }), h("strong", {}, String(nb(k))), " " + mot));
   return [
@@ -212,7 +214,7 @@ function pageAccueil() {
     h("section", { class: "contenu admin-accueil", id: "administrateur" }, h("div", {}, h("h2", {}, "Espace administrateur"),
       h("p", { class: "gris" }, peutModifier() ? "Vous pouvez modifier l'arbre : ouvrez une personne, puis « Modifier » ou « Ajouter un enfant »." : "Pour les membres de la famille qui corrigent un nom, ajoutent une naissance ou complètent une fiche. Il faut le code administrateur."),
       E.session && E.d.journal.length > 0 && h("div", {}, h("h3", {}, "Derniers changements"), listeJournal(E.d.journal.slice(0, 5), false))),
-      peutModifier() ? h("div", { class: "actions" }, h("button", { class: "principal", onclick: () => { location.hash = "admin"; } }, "Ouvrir l'administration"), h("button", { onclick: () => formulaire(null, null) }, "Ajouter un ancêtre")) : h("button", { class: "principal", onclick: demanderCode }, "Entrer le code administrateur")),
+      peutModifier() ? h("div", { class: "actions" }, h("button", { class: "principal", onclick: () => { location.hash = "admin"; } }, "Ouvrir l'administration"), h("button", { onclick: () => formulaire(null, null) }, "Ajouter une personne")) : h("button", { class: "principal", onclick: demanderCode }, "Entrer le code administrateur")),
   ];
 }
 
@@ -417,7 +419,7 @@ function pageArbre() {
   const choix = h("select", { "aria-label": "Branche de la famille", onchange: () => { vue.arbre = choix.value; vue.choisie = null; afficher(); } }, E.d.arbres.map(a => h("option", { value: a, selected: a === vue.arbre }, a)));
   const barre = h("div", { class: "outils" }, choix, h("label", {}, caseSeule, "Seulement la lignée choisie"),
     h("button", { onclick: () => tout(true) }, "Tout ouvrir"), h("button", { onclick: () => tout(false) }, "Tout fermer"),
-    peutModifier() && h("button", { onclick: () => formulaire(null, null) }, "Ajouter un ancêtre"),
+    peutModifier() && h("button", { onclick: () => formulaire(null, null) }, "Ajouter une personne"),
     h("div", { class: "fin" }, h("button", { "aria-label": "Réduire", onclick: () => zoomer(1 / 1.3) }, "−"), h("button", { "aria-label": "Agrandir", onclick: () => zoomer(1.3) }, "+"), h("button", { onclick: cadrer }, "Ajuster")));
   if (!racines().length) { vue.demarrer = () => {}; return [barre, h("div", { class: "vide" }, h("h2", {}, "Cette branche est encore vide"), h("p", { class: "gris" }, peutModifier() ? "Commencez par ajouter le plus ancien ancêtre connu." : "Personne n'a encore été ajouté."))]; }
   const cle = h("div", { class: "cle" }, h("span", {}, h("i", { class: "boite-cle v" }), "En vie"), h("span", {}, h("i", { class: "boite-cle d" }), "Décédé"), h("span", {}, h("i", { class: "boite-cle" }), "Non indiqué"), h("span", {}, h("i", { class: "pastille H" }), "Homme"), h("span", {}, h("i", { class: "pastille F" }), "Femme"));
@@ -500,7 +502,7 @@ function formulaire(p, sousQui) {
       });
       fermerBoite(); afficher(); ouvrirFiche(E.par.get(p ? p.id : neuf.id)); dire("Enregistré.");
     } catch (x) { err.textContent = expliquer(x); } finally { ok.disabled = false; ok.textContent = "Enregistrer"; }
-  } }, h("h2", {}, p ? `Modifier ${p.nom}` : sousQui ? `Ajouter un enfant de ${sousQui.nom}` : "Ajouter un ancêtre"), grille, err,
+  } }, h("h2", {}, p ? `Modifier ${p.nom}` : sousQui ? `Ajouter un enfant de ${sousQui.nom}` : "Ajouter une personne"), grille, err,
     h("div", { class: "actions" }, h("button", { type: "button", onclick: fermerBoite }, "Annuler"), ok));
   boite(f).scrollTop = 0; champs.nom.focus();
 }
@@ -539,12 +541,12 @@ function pageListe() {
       return h("section", { class: "groupe" }, h("h2", {}, a), h("div", { class: "defile", tabindex: 0, role: "region", "aria-label": a }, h("table", {}, h("thead", {}, h("tr", {}, titres.map(t => h("th", { scope: "col" }, t)))),
         [...new Set(ici.map(p => p.generation))].sort((x, y) => x - y).map(g => { const ps = ici.filter(p => p.generation === g); return h("tbody", {},
           h("tr", { class: "gen" }, h("th", { scope: "rowgroup", colspan: titres.length }, `Génération ${g}`, h("span", { class: "gris" }, `${a === E.d.arbres[0] && PARENTE[g] ? ` ${PARENTE[g]},` : ""} ${pluriel(ps.length, "personne")}`))),
-          ps.map(p => h("tr", {}, h("td", {}, lienP(p)), h("td", {}, h("span", { class: "etiquette s" + situation(p).replace("?", "N") }, motSituation(p))), COLS.map(([t, f]) => { const v = f(p); return h("td", { "data-t": t }, ...(v ? [v] : [])); })))); }))));
+          ps.map(p => h("tr", {}, h("td", {}, lienP(p), peutModifier() && h("button", { class: "mini", "aria-label": `Modifier ${p.nom}`, onclick: () => formulaire(p) }, "Modifier")), h("td", {}, h("span", { class: "etiquette s" + situation(p).replace("?", "N") }, motSituation(p))), COLS.map(([t, f]) => { const v = f(p); return h("td", { "data-t": t }, ...(v ? [v] : [])); })))); }))));
     }).filter(Boolean));
     if (!l.length) corps.replaceChildren(h("p", { class: "vide" }, "Personne ne correspond. Changez les filtres."));
   }
   remplir();
-  return h("div", { class: "contenu large-page" }, h("div", { class: "tete" }, h("div", {}, h("h1", {}, "Toute la famille"), compte), peutModifier() && h("button", { onclick: exporter }, "Télécharger pour Excel")),
+  return h("div", { class: "contenu large-page" }, h("div", { class: "tete" }, h("div", {}, h("h1", {}, "Toute la famille"), compte), peutModifier() && h("div", { class: "actions" }, h("button", { class: "principal", onclick: () => formulaire(null, null) }, "Ajouter une personne"), h("button", { onclick: exporter }, "Télécharger pour Excel"))),
     h("div", { class: "filtres" }, texte, vie, br, gen), corps);
 }
 function exporter() {
@@ -615,6 +617,22 @@ function retirer(id, a) {
     h("div", { class: "actions" }, h("button", { onclick: fermerBoite }, "Garder"), h("button", { class: "danger", onclick: async e => { if (await agir(e.target, (d, c) => { delete d.acces[id]; c.acces = c.acces.filter(x => x.id !== id); }, "Code retiré.")) fermerBoite(); } }, "Retirer")));
 }
 
+// ---------- Mise en service (une seule fois) ----------
+function pageService() {
+  const c = h("input", { id: "cle-service", type: "password", autocomplete: "off", spellcheck: "false", maxlength: 110, required: true }), err = h("p", { class: "erreur", role: "alert" }), b = h("button", { class: "principal" }, "Mettre en service");
+  boite(h("h2", {}, "Mise en service du site"), h("p", {}, "Collez la clé d'enregistrement. Ensuite, le code administrateur suffira pour modifier l'arbre."),
+    h("form", { class: "prenom", onsubmit: async e => {
+      e.preventDefault(); err.textContent = ""; b.disabled = true;
+      try {
+        const t = c.value.trim(), { coffre, sha } = await charger(t);
+        await Coffre.confierCle(coffre, t);
+        const r = await envoyer(coffre, sha, t);
+        if (!r.ok) throw new Error(r.status === 401 ? "JETON_REFUSE" : "GITHUB_" + r.status);
+        boite(h("h2", {}, "Le site est en service"), h("p", {}, "Entrez le code administrateur pour modifier l'arbre."), h("div", { class: "actions" }, h("button", { class: "principal", onclick: demanderCode }, "Continuer")));
+      } catch (x) { err.textContent = expliquer(x); } finally { b.disabled = false; }
+    } }, h("label", { for: "cle-service" }, "Clé d'enregistrement"), c, err, b));
+}
+
 // ---------- Ouverture et code administrateur ----------
 async function visiter() {
   const { coffre } = await charger();
@@ -655,7 +673,7 @@ addEventListener("hashchange", () => { if (innerWidth < 820) fermerFiche(); affi
 addEventListener("keydown", e => { if (e.key === "Escape" && !$("#boite").open) fermerFiche(); });
 const lienFamille = /^#famille=([\w-]+)$/.exec(location.hash);
 if (lienFamille) history.replaceState(null, "", location.pathname);
-const garde = memoire.lire("code", sessionStorage) || lienFamille?.[1] || memoire.lire("famille"), versAdmin = location.hash === "#admin";
-(garde ? entrer(garde).then(ok => ok || (memoire.ecrire("famille", null), visiter())) : visiter()).then(() => { if (versAdmin && !peutModifier()) demanderCode(); })
+const garde = memoire.lire("code", sessionStorage) || lienFamille?.[1] || memoire.lire("famille"), versAdmin = location.hash === "#admin", versService = location.hash === "#service";
+(garde ? entrer(garde).then(ok => ok || (memoire.ecrire("famille", null), visiter())) : visiter()).then(() => { if (versService) pageService(); else if (versAdmin && !peutModifier()) demanderCode(); })
   .catch(() => $("#page").replaceChildren(h("div", { class: "vide" }, h("h2", {}, "L'arbre n'a pas pu être chargé"), h("p", {}, "Vérifiez votre connexion Internet, puis rechargez la page."))));
 document.fonts?.ready.then(() => { if (E.d && location.hash === "#arbre") afficher(); });

@@ -52,6 +52,7 @@ export async function lire(coffre, session) {
   const a = coffre.acces.find(x => x.id === session.id);
   if (!a) throw new Error("ACCES_RETIRE");
   const secrets = JSON.parse(dec.decode(await C.subtle.decrypt(RSA, session.priv, deb64(a.env))));
+  if (!secrets.t && a.cle) secrets.t = JSON.parse(dec.decode(await C.subtle.decrypt(RSA, session.priv, deb64(a.cle)))).t;
   return { secrets, donnees: JSON.parse(dec.decode(await ouvrir(await cleDonnees(secrets.k), coffre.donnees))) };
 }
 const CACHES = ["aVerifier", "position", "conjStatut"];
@@ -78,6 +79,10 @@ export function vuePublique(d) {
     return q;
   }) };
 }
+/** Confie la clé d'enregistrement aux accès qui peuvent modifier. Elle reste illisible pour tous les autres. */
+export async function confierCle(coffre, jeton) {
+  for (const a of coffre.acces) if (a.ecrit) a.cle = await enveloppe(a.pub, { t: jeton });
+}
 /** Chiffre les données avec une nouvelle clé, redonnée aux seuls accès encore présents. */
 export async function ecrire(coffre, donnees, jeton) {
   const k = nouvelleCle();
@@ -86,6 +91,8 @@ export async function ecrire(coffre, donnees, jeton) {
   for (const a of coffre.acces) {
     const peutEcrire = donnees.acces[a.id] && donnees.acces[a.id].role !== "lecture";
     a.env = await enveloppe(a.pub, peutEcrire && jeton ? { k, t: jeton } : { k });
+    if (peutEcrire) a.ecrit = true; else delete a.ecrit;
+    delete a.cle;
   }
   return coffre;
 }

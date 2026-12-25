@@ -237,3 +237,4 @@ dialog .actions{justify-content:flex-end}
 
 .prenom{display:grid;gap:.6rem;margin-top:1rem}
 .activer{background:var(--soleil);padding:1.2rem 1.4rem;margin-bottom:2rem;display:flex;flex-wrap:wrap;gap:.8rem 1.4rem;align-items:center;justify-content:space-between;font-weight:550}
+.mini{display:block;min-height:32px;padding:.15rem .7rem;margin-top:.35rem;font-size:.9rem}
