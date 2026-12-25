@@ -1,4 +1,4 @@
-import * as Coffre from "./coffre.js";
+import * as Coffre from "./coffre.js?v=5";
 
 // ---------- Outils ----------
 const $ = s => document.querySelector(s);
