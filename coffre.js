@@ -54,9 +54,34 @@ export async function lire(coffre, session) {
   const secrets = JSON.parse(dec.decode(await C.subtle.decrypt(RSA, session.priv, deb64(a.env))));
   return { secrets, donnees: JSON.parse(dec.decode(await ouvrir(await cleDonnees(secrets.k), coffre.donnees))) };
 }
+const CACHES = ["aVerifier", "position", "conjStatut"];
+/** En vie, décédé, ou non indiqué. Les générations nées avant 1900 sont comptées comme décédées. */
+export function situation(p) {
+  if (p.deces || p.statut === "Décédé") return "D";
+  if (p.statut === "En vie") return "V";
+  if (p.statut === "Perdu") return "P";
+  const n = /\d{4}/.exec(p.naissance || "");
+  return (n && +n[0] < 1900) || (p.arbre.startsWith("Clan Agw") && p.generation <= 8) ? "D" : "?";
+}
+/** Ce que tout le monde peut voir sans code : pour les vivants, seulement l'année de naissance ; rien pour les mineurs. */
+export function vuePublique(d) {
+  const annee = t => (/\d{4}/.exec(t || "") || [""])[0], majeur = new Date().getFullYear() - 18;
+  return { arbres: d.arbres, personnes: d.personnes.map(p => {
+    const q = Object.fromEntries(Object.entries(p).filter(([k]) => !CACHES.includes(k)));
+    if (situation(p) !== "D") {
+      const n = annee(p.naissance);
+      q.naissance = n && +n < majeur ? n : "";
+      q.observations = "";
+      if (n && +n >= majeur) q.mineur = true;
+    }
+    if (!p.conjDeces && p.conjStatut !== "Décédé") q.conjNaissance = annee(p.conjNaissance);
+    return q;
+  }) };
+}
 /** Chiffre les données avec une nouvelle clé, redonnée aux seuls accès encore présents. */
 export async function ecrire(coffre, donnees, jeton) {
   const k = nouvelleCle();
+  coffre.public = vuePublique(donnees);
   coffre.donnees = await fermer(await cleDonnees(k), enc.encode(JSON.stringify(donnees)));
   for (const a of coffre.acces) {
     const peutEcrire = donnees.acces[a.id] && donnees.acces[a.id].role !== "lecture";

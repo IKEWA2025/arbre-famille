@@ -1,8 +1,8 @@
 # L'arbre de la famille
 
-Site de l'arbre généalogique. Les données (`donnees.json`) sont chiffrées : elles ne sont lisibles qu'avec un code donné par la famille.
+Site de l'arbre généalogique du clan Agwénkowa. Tout le monde peut le consulter sans code.
 
-- `index.html`, `style.css`, `app.js` : le site
-- `coffre.js` : le chiffrement (AES-GCM, RSA-OAEP, PBKDF2)
+- Pour les personnes en vie, seule l'année de naissance est publique, et aucune date pour les mineurs.
+- Les données complètes sont chiffrées dans `donnees.json` et s'ouvrent avec un code administrateur.
 
 Ne modifiez pas `donnees.json` à la main.
