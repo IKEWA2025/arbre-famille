@@ -52,7 +52,7 @@ export async function lire(coffre, session) {
   const a = coffre.acces.find(x => x.id === session.id);
   if (!a) throw new Error("ACCES_RETIRE");
   const secrets = JSON.parse(dec.decode(await C.subtle.decrypt(RSA, session.priv, deb64(a.env))));
-  if (!secrets.t && a.cle) secrets.t = JSON.parse(dec.decode(await C.subtle.decrypt(RSA, session.priv, deb64(a.cle)))).t;
+  if (a.cle) secrets.t = JSON.parse(dec.decode(await C.subtle.decrypt(RSA, session.priv, deb64(a.cle)))).t;
   return { secrets, donnees: JSON.parse(dec.decode(await ouvrir(await cleDonnees(secrets.k), coffre.donnees))) };
 }
 const CACHES = ["aVerifier", "position", "conjStatut"];
