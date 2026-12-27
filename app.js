@@ -1,4 +1,4 @@
-import * as Coffre from "./coffre.js?v=7";
+import * as Coffre from "./coffre.js?v=8";
 
 // ---------- Outils ----------
 const $ = s => document.querySelector(s);
@@ -210,7 +210,7 @@ function pageAccueil() {
       h("div", { class: "deux bloc" }, toutVoir() ? blocAnniversaires() : null, blocMemoire())),
     h("section", { class: "peuple" }, h("div", {}, h("h2", { class: "grand" }, "Les Myènè, un peuple d'eau"),
       h("p", {}, "Six peuples partagent la langue myènè : les Mpongwè, les Orungu, les Nkomi, les Galwa, les Adyumba et les Enenga. Pêcheurs, navigateurs et commerçants, ils vivent entre l'océan, l'Estuaire, les lagunes et l'Ogooué."),
-      h("p", {}, "Notre clan, Agwénkowa, est mpongwè, le peuple de l'Estuaire et de Libreville. Par ses mariages, la famille est aussi liée aux Enenga, aux Orungu, aux Nkomi et aux Galwa."))),
+      h("p", {}, "Notre clan, Agwenkowa, est mpongwè, le peuple de l'Estuaire et de Libreville. Par ses mariages, la famille est aussi liée aux Enenga, aux Orungu, aux Nkomi et aux Galwa."))),
     h("section", { class: "contenu admin-accueil", id: "administrateur" }, h("div", {}, h("h2", {}, "Espace administrateur"),
       h("p", { class: "gris" }, peutModifier() ? "Vous pouvez modifier l'arbre : ouvrez une personne, puis « Modifier » ou « Ajouter un enfant »." : "Pour les membres de la famille qui corrigent un nom, ajoutent une naissance ou complètent une fiche. Il faut le code administrateur."),
       E.session && E.d.journal.length > 0 && h("div", {}, h("h3", {}, "Derniers changements"), listeJournal(E.d.journal.slice(0, 5), false))),
